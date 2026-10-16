@@ -7,7 +7,7 @@
 [![Frappe API v1 和 v2](https://img.shields.io/static/v1?label=Frappe%20API&message=v1%20%2F%20v2&color=0089FF&style=flat-square)](docs/api-coverage.md)
 [![Safe Mode 默认开启](https://img.shields.io/static/v1?label=Safe%20Mode&message=%E9%BB%98%E8%AE%A4%E5%BC%80%E5%90%AF&color=16A34A&style=flat-square)](#safe-mode)
 
-面向 AI agent 的 ERPNext / Frappe MCP 服务，提供原生 HTTP API 调用、敏感操作确认，以及完整的请求与结果留存。
+让 AI 查询 ERPNext 单据、调用 Frappe API，并在明确授权后执行敏感操作。请求、执行计划和完整结果保存在本地，便于核对与追踪。
 
 [English](README.md) ｜ [快速开始](#快速开始) ｜ [客户端配置](docs/client-setup.md) ｜ [使用文档](docs/usage.md)
 
@@ -15,7 +15,7 @@
 
 ## 能做什么
 
-- **调用 REST 和 RPC，无需维护 MCP 白名单。** 支持 API v1/v2、自定义方法、单据操作与文件接口；ERPNext 自身的权限和服务端方法白名单仍然生效。
+- **调用 REST 和 RPC。** 直接使用 API v1/v2、自定义方法、单据操作与文件接口，按 ERPNext 权限和服务端方法白名单执行；新增方法沿用现有 MCP 调用入口。
 - **通过 Safe Mode 审阅敏感操作。** 先保存不可变的请求或批次，用户对明确范围确认一次，再执行已保存的计划。
 - **保持大输入与大结果完整。** 校验输入字节数、SHA-256 和数组条数，通过分块读取取回完整响应。
 - **保留常用 ERP 工具。** 31 个工具覆盖单据、元数据、制造预检、库存、余额、报表和业务追踪。
@@ -68,13 +68,13 @@ Safe Mode 是项目默认的工作方式，在 `.env` 中配置 `safe_mode=1`。
 3. Agent 向用户确认这一次操作或批次；同一范围已有明确授权时可复用。
 4. 将计划 ID、哈希和用户的实际确认文本传给 `erpnext_plan_execute`。
 
-**Dry-run 是预检，不是服务端事务模拟。** 它不能保证 hooks、库存/账务过账或外部副作用必定成功。确认记录由 agent 转述用户授权，MCP 无法独立验证这段文本确实来自用户。批次按顺序执行，**不具备整体原子性**。
+`dry_run` 检查请求及前置条件；hooks、库存/账务过账和外部调用在实际执行时运行。确认文本由 agent 转述，MCP 将其作为授权记录，不独立认证回复者身份。批次逐项执行，某项失败时，之前成功的操作仍可能已经生效。
 
 ## 防截断与结果留存
 
 大输入按顺序上传，并使用独立计算的字节数与 SHA-256 校验。执行阶段使用已冻结计划，避免重新拼装时丢失内容。大响应完整保存，通过 `erpnext_result_read` 分块取回；分页接口仍需继续翻页。
 
-哈希无法发现首次上传前就被遗漏的内容，因此仍需保留源数据条数并审阅计划范围。写入超时或响应不完整可能意味着**结果未知**：重试前先检查执行记录和 ERPNext 实际状态。
+上传前记录源数据条数，准备计划后核对范围；哈希用于确认已上传内容的一致性。遇到写入超时或不完整响应，先检查执行记录和 ERPNext 实际状态，再决定是否重试。
 
 本地 `.mcp-state/` 保存请求、响应和确认记录，应私密保存并持久化。默认通过 stdio 为每个身份的单一可信操作者提供服务；以 HTTP 托管时，需在托管层提供身份验证和隔离。
 
@@ -99,6 +99,6 @@ uv build
 uv run --no-sync python scripts/check_release.py
 ```
 
-CI 在 Windows 和 Ubuntu 上运行。测试覆盖 MCP stdio 握手、API 与安全契约；本地只读实测覆盖 Frappe 16 / ERPNext 16，不代表已验证生产写入或全部服务端版本。
+CI 在 Windows 和 Ubuntu 上运行，测试覆盖 MCP stdio 握手、API 与安全契约。已记录的站点实测为 Frappe 16 / ERPNext 16 只读调用；生产写入和其他服务端版本仍待实测，详见[验证记录](docs/refactor-verification.md)。
 
 基于 [FastMCP](https://gofastmcp.com/) 构建，对接 [Frappe HTTP API](https://docs.frappe.io/framework/user/en/api/rest)。
