@@ -1,78 +1,84 @@
-# MCP client setup and startup recovery
+# MCP Client Setup & Multi-Site Configuration
 
-## Install once, start without synchronization
+## Single-Binary Startup
 
-From the project directory, run `uv sync --frozen` and create your `.env` from `.env.example`.
-Set the target and credentials before starting the MCP. Python 3.12 is required.
+ERPNext-MCP `1.0.0` compiles to a standalone `CGO_ENABLED=0` binary (`erpnext-mcp.exe` on Windows, `erpnext-mcp` on macOS/Linux) with no Python virtual environment, package manager sync step, or runtime file locks.
 
-The portable [mcp.json](../mcp.json) uses:
+Build from source:
 
-```text
-uv --directory /absolute/path/to/erpnext-mcp run --no-sync python -u -m erpnext_mcp
+```powershell
+$env:CGO_ENABLED = "0"
+go build -trimpath -ldflags="-s -w" -o C:\tools\erpnext-mcp\erpnext-mcp.exe ./cmd/erpnext-mcp
 ```
 
-`--no-sync` requires an already installed environment. Re-run `uv sync --frozen` deliberately
-when upgrading dependencies. Do not put installation or upgrade commands in the client startup
-path: multiple MCP profiles may start at the same time.
+Run the interactive setup wizard to generate an `.env` file and ready-to-paste `mcp.json`:
 
-You can also start the environment's Python directly. On Windows it is
-`.venv/Scripts/python.exe`; on Linux/macOS it is `.venv/bin/python`.
+```powershell
+C:\tools\erpnext-mcp\erpnext-mcp.exe setup --env-file C:\tools\erpnext-mcp\.env.test --env-label test --test
+```
 
-## Codex example
+## Portable `mcp.json` (Claude Desktop / Cursor / Windsurf)
 
-Use absolute paths and one explicit env file per instance. In your Codex configuration:
+Use absolute paths and one explicit `ERPNEXT_ENV_FILE` per target instance. See [mcp.json](../mcp.json):
+
+```json
+{
+  "mcpServers": {
+    "erpnext_test": {
+      "command": "/absolute/path/to/erpnext-mcp",
+      "args": [],
+      "env": {
+        "ERPNEXT_ENV_FILE": "/absolute/path/to/.env.test"
+      }
+    },
+    "erpnext_prod": {
+      "command": "/absolute/path/to/erpnext-mcp",
+      "args": [],
+      "env": {
+        "ERPNEXT_ENV_FILE": "/absolute/path/to/.env.production"
+      }
+    }
+  }
+}
+```
+
+## Codex (`config.toml`) Dual-Instance Example
+
+Keep `erpnext_test` and `erpnext_prod` as separate MCP instances rather than switching sites via a tool argument. Each instance runs with its own `ERPNEXT_ENV_FILE`, target watermark (`ERPNEXT_ENV_LABEL`), Safe Mode tier (`0` for test, `1` or `2` for prod), and automatically isolated SQLite WAL database (`state-<identity8>.sqlite3`):
 
 ```toml
 [mcp_servers.erpnext_test]
-command = "C:/path/to/erpnext-mcp/.venv/Scripts/python.exe"
-args = ["-u", "-m", "erpnext_mcp"]
+command = "C:/tools/erpnext-mcp/erpnext-mcp.exe"
+args = []
 
 [mcp_servers.erpnext_test.env]
-ERPNEXT_ENV_FILE = "C:/path/to/erpnext-mcp/.env.test"
+ERPNEXT_ENV_FILE = "C:/tools/erpnext-mcp/.env.test"
 
 [mcp_servers.erpnext_prod]
-command = "C:/path/to/erpnext-mcp/.venv/Scripts/python.exe"
-args = ["-u", "-m", "erpnext_mcp"]
+command = "C:/tools/erpnext-mcp/erpnext-mcp.exe"
+args = []
 
 [mcp_servers.erpnext_prod.env]
-ERPNEXT_ENV_FILE = "C:/path/to/erpnext-mcp/.env.production"
+ERPNEXT_ENV_FILE = "C:/tools/erpnext-mcp/.env.production"
 ```
 
-Create each env file from the example and edit it for that site. These names do not imply that
-the test site is local. A missing explicitly selected env file fails instead of falling back
-to a different site. Env-file values take precedence over stale process environment variables.
+With the default `ERPNEXT_TOOL_PROFILE=core` (18 tools per instance), mounting both `test` and `prod` exposes 36 compact tools total.
 
-Start a new client session or reconnect both MCP entries. Call `erpnext_config_status` and
-verify version `0.2.0`, the expected `safe_mode` (`0` by default, or `1` when configured) and each expected URL before business use. Initialization,
-tool listing and config status do not require an ERPNext network call.
+### Target Safety Guarantees
 
-## Windows error 32 before initialization
+- **No silent fallback:** If `ERPNEXT_ENV_FILE` points to a missing file, the server returns an error instead of falling back to `.env`.
+- **Env-file precedence & hot reload:** Values in the env file override stale process environment variables, and edits to the env file are automatically reloaded when its modification timestamp changes.
+- **Offline config verification:** Call `erpnext_config_status` immediately after connecting to verify `version=1.0.0`, `target`, `env_label`, `safe_mode`, `tool_profile`, and `state_db` without contacting ERPNext.
 
-`connection closed: initialize response` can mean that the process exited before speaking MCP.
-Inspect stderr from the configured command. One verified cause during an upgrade is:
+## Streamable HTTP Transport
 
-```text
-failed to remove file .../Scripts/erpnext-mcp.exe
-another process is using this file (os error 32)
+Start the server in Streamable HTTP mode:
+
+```bash
+./erpnext-mcp serve --transport http --listen 127.0.0.1:8080
 ```
 
-Older `uv run erpnext-mcp` registrations attempt to synchronize the environment on every
-startup. Existing Windows sessions lock that console-script executable, preventing its
-replacement. Increasing a handshake timeout does not fix this failure.
-
-Either disconnect the MCP instances using that environment, sync, and switch to the module
-command above, or provision a new environment without interrupting existing sessions:
-
-```powershell
-$env:UV_PROJECT_ENVIRONMENT = '.repo/runtime-0.2.0'
-uv sync --frozen --no-dev
-Remove-Item Env:UV_PROJECT_ENVIRONMENT
-```
-
-Then point both client entries to the absolute
-`.repo/runtime-0.2.0/Scripts/python.exe` path with `args = ["-u", "-m", "erpnext_mcp"]`.
-Keep each entry's `ERPNEXT_ENV_FILE`. If a configuration manager such as CC Switch owns the
-entries, update its saved definitions too so a later sync does not restore the old command.
-
-The module entrypoint works from an installed wheel as well as a source checkout. Do not run
-`src/erpnext_mcp/server.py` directly; its package-relative imports require module execution.
+- Endpoint: `http://127.0.0.1:8080/mcp`
+- Pass `--stateless` if deploying behind a stateless load balancer.
+- Optional per-request header pass-through: if a client sends `Authorization: Bearer <token>` or `Authorization: token <key>:<secret>` (and optional `X-Frappe-Site-Name`), ERPNext-MCP derives an isolated credential identity and isolated SQLite state DB for that caller. Otherwise it uses the configured `.env` credentials.
+- Non-loopback bindings print a security warning to stderr; always terminate TLS and authenticate callers in the hosting layer when binding beyond loopback.

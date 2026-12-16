@@ -1,18 +1,24 @@
-FROM python:3.12.11-slim-bookworm AS runtime
+FROM golang:1.26-alpine AS builder
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    UV_COMPILE_BYTECODE=1 \
-    UV_LINK_MODE=copy
+WORKDIR /src
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY cmd ./cmd
+COPY internal ./internal
+
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/erpnext-mcp ./cmd/erpnext-mcp
+
+FROM gcr.io/distroless/static-debian12:nonroot
 
 WORKDIR /app
+COPY --from=builder /out/erpnext-mcp /usr/local/bin/erpnext-mcp
 
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
-COPY pyproject.toml uv.lock* README.md ./
-COPY src ./src
+ENV ERPNEXT_STATE_DIR=/state \
+    MCP_HOST=0.0.0.0 \
+    MCP_PORT=8080
 
-RUN uv sync --frozen --no-dev
+EXPOSE 8080
 
-EXPOSE 8089
-
-ENTRYPOINT ["/app/.venv/bin/python", "-u", "-m", "erpnext_mcp"]
+ENTRYPOINT ["/usr/local/bin/erpnext-mcp"]

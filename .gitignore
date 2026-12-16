@@ -1,19 +1,24 @@
-.venv/
-.del/
-__pycache__/
-*.py[cod]
-.pytest_cache/
-.ruff_cache/
-.mypy_cache/
+# Environment & local secrets
 .env
 .env.*
 !.env.example
+mcp.local.json
+
+# Local state & workspace artifacts
+.mcp-state/
+.inputdata/
+.repo/
+.del/
+.tmp-build/
+AGENTS.md
+
+# Build outputs & binaries
 dist/
 build/
-*.egg-info/
-mcp.local.json
-.inputdata/
-AGENTS.md
-erpnext-dev
-.repo/
-.mcp-state/
+bin/
+*.exe
+*.test
+*.out
+erpnext-mcp
+erpnext-mcp-*
+coverage.txt

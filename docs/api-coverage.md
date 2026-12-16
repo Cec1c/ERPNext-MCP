@@ -1,35 +1,27 @@
-# HTTP API coverage contract
+# HTTP API Coverage Contract
 
-The compatibility goal is representability of target-supported authenticated HTTP API behavior,
-not a promise that all Frappe versions expose identical endpoints. The server does not deploy an
-ERPNext app, bypass Frappe permissions, or install new server methods.
+ERPNext-MCP `1.0.0` is an authenticated HTTP API bridge for Frappe / ERPNext. It does not deploy a custom Frappe app, execute arbitrary Python/SQL, or bypass Frappe permissions or `@frappe.whitelist()` checks.
 
-| API behavior | MCP route | Verification |
+| API Behavior | MCP Route / Tool | Verification |
 | --- | --- | --- |
-| v1 resource CRUD, filters, ordering, pagination | Generic request / document tools | Contract tests; live read smoke |
-| v2 document list/read/create/update/delete | Generic request with `/api/v2/document/...` | Contract tests; live read smoke |
-| v2 metadata/count/copy/document methods | Generic request with target-native path | HTTP forwarding contract; exact target support remains server-defined |
-| RPC GET/POST and custom whitelisted methods | `erpnext_call_method` / generic request | Unknown-method prepare/confirm/execute tests |
-| Submit/cancel/workflow/mapping | Convenience or native RPC/document method | Frozen-payload and dependent-batch tests; real posting not simulated |
-| Report/export/printing | Report convenience / generic request | JSON, text and binary preservation tests |
-| Upload File / multipart | Finalized artifact + request `files` | Multipart fixture test |
-| Download public/private file | Generic same-origin GET | Complete binary artifact test |
-| URL-encoded form / raw request body | `form` / `body_base64` / artifact | HTTP body parity tests |
-| Null JSON, repeated query parameters, HTTP errors | Generic request | Transport contract tests |
-| Token / OAuth bearer identity | Environment configuration | Header and identity-isolation tests |
+| v1 resource CRUD, filters, `or_filters`, ordering, pagination | `erpnext_doc_*` / `erpnext_api_request` | Contract tests; live read-only Frappe 16 smoke |
+| Child-table queries (`parent=`), `group_by` (incl. Frappe 16 dict aggregates), `count_only` | `erpnext_doc_list` (auto-routes to `frappe.client.get_list` / `get_count`) | Unit tests; live Frappe 16 read smoke |
+| Non-admin merged schema (`Custom Field` + `Property Setter` + user perms) | `erpnext_doctype_schema` (`frappe.desk.form.load.getdoctype`, fallback `/api/v2/doctype/{dt}/meta`) | Non-admin 403-mocked system-table tests; live Frappe 16 smoke |
+| Bilingual accessible DocType resolution | `erpnext_resolve_doctype` (`frappe.desk.search.search_link` + workspace/glossary enrichment) | Unit tests; live Frappe 16 smoke (`"质检"`) |
+| v2 document CRUD, metadata, count, copy | `erpnext_api_request` (`/api/v2/document/...`, `/api/v2/doctype/...`) | Contract tests; live Frappe 16 v2 smoke |
+| Arbitrary whitelisted RPC (`GET`/`POST`/`PUT`/`PATCH`/`DELETE`, v1/v2) | `erpnext_call_method` / `erpnext_api_request` | Expanded `READ_METHODS` & unknown-RPC confirmation tests |
+| Submit / cancel / row-level child patch / batch updates | `erpnext_doc_submit`, `erpnext_doc_cancel`, `erpnext_doc_update` (`child_ops`), `erpnext_doc_batch_update` | Frozen-plan, `field_diff`, optimistic lock, and `continue_on_error` tests |
+| Query Reports with row slicing | `erpnext_report_run` (`max_rows`, `offset`, `columns_only`) | Pagination & full artifact retention tests |
+| Local file injection & SHA-256 readback | `erpnext_input_from_file` + `field_artifacts` | Local-root jail + SHA-256 match/tamper tests |
+| Multipart upload, URL-encoded form, raw base64, explicit JSON `null`, repeated query params | `erpnext_api_request` | Transport parity tests |
+| Complete response artifacts, UTF-8 rune-safe reading, JSON pointer slicing, local export | `erpnext_result_read` (`/data[0:50]`, `dest_path`) | Multi-byte UTF-8, slice, and export tests |
+| Token / OAuth Bearer auth & HTTP pass-through | Env config or Streamable HTTP `Authorization` header | Identity-isolation & Streamable HTTP E2E tests |
 
-Runtime route errors such as 403/404/405 are returned with their original HTTP status and complete
-body. A missing v2 route is not silently redirected to a v1 endpoint with different semantics.
-Cookies are not exposed in response headers and password/session login is not a persistent
-authentication mode; configure token or bearer identity instead.
+## Error Handling & Boundaries
 
-## Boundaries
-
-- Client preflight checks request integrity, readable schema/link metadata and retained known
-  manufacturing rules. Missing permissions/schema are disclosed and become sensitive review.
-- Server-side `validate`/submit/cancel hooks, accounting/stock effects and external side effects
-  are verified only by the server's actual execution and appropriate domain readbacks.
-- Multi-request transactions are not atomic. Generic precondition reads have a race window.
-- Storage is complete within configured limits. The MCP cannot infer rows omitted by the source
-  or by an upstream API before it received the response.
-- Safe Mode confirmation is agent-attested in 0.2. Trusted host approval is an extension point.
+- **Unified error decoding:** Both read (`Client.Request`) and write (`Client.Send`) paths decode Frappe's nested `_server_messages` into inline `error_summary`, `exception_type`, `errors`, and `warnings`—even when raw response bodies exceed `ERPNEXT_INLINE_RESULT_BYTES`.
+- **403 semantic triage:** HTTP 403 responses include structured `error_kind` (`doctype_not_found_or_misspelled`, `field_not_permitted`, `child_table_requires_parent`, `permission_denied`) and an actionable `hint`.
+- **Redirect & cookie hygiene:** Redirects (`3xx`) are returned raw and never followed with ERPNext credentials. `Set-Cookie` headers are stripped from tool outputs.
+- **Preflight vs posting:** `dry_run=true` validates structure, schema/links, and field diffs; it does not simulate Frappe controller hooks, stock/GL posting, or background jobs.
+- **No cross-request atomicity:** Multi-step batches are not atomic; failed steps never trigger speculative client-side rollbacks. `unknown` transport outcomes are recorded and never auto-retried.
+- **Confirmation model:** Safe Mode confirmation records agent-attested user approval bound to an immutable plan hash (`request_sha256`).

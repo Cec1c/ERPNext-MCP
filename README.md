@@ -2,103 +2,148 @@
 
 # ERPNext MCP
 
-[![Python 3.12](https://img.shields.io/static/v1?label=Python&message=3.12&color=3776AB&style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
-[![FastMCP](https://img.shields.io/static/v1?label=Framework&message=FastMCP&color=2563EB&style=flat-square)](https://gofastmcp.com/)
+[![Go 1.26](https://img.shields.io/static/v1?label=Go&message=1.26&color=00ADD8&style=flat-square&logo=go&logoColor=white)](https://go.dev/)
+[![Official MCP Go SDK](https://img.shields.io/static/v1?label=MCP%20SDK&message=Go%20Official&color=2563EB&style=flat-square)](https://github.com/modelcontextprotocol/go-sdk)
+[![SQLite WAL CGO=0](https://img.shields.io/static/v1?label=State&message=SQLite%20WAL%20%28CGO%3D0%29&color=003B57&style=flat-square&logo=sqlite&logoColor=white)](https://pkg.go.dev/modernc.org/sqlite)
 [![Frappe API v1 and v2](https://img.shields.io/static/v1?label=Frappe%20API&message=v1%20%2F%20v2&color=0089FF&style=flat-square)](docs/api-coverage.md)
-[![Safe Mode configurable](https://img.shields.io/static/v1?label=Safe%20Mode&message=default%20off%20%280%2F1%29&color=64748B&style=flat-square)](#safe-mode)
+[![Transport stdio and Streamable HTTP](https://img.shields.io/static/v1?label=Transport&message=stdio%20%2F%20Streamable%20HTTP&color=10B981&style=flat-square)](#quick-start)
+[![Stars](https://img.shields.io/github/stars/Cec1c/ERPNext-MCP?style=flat-square&label=stars)](https://github.com/Cec1c/ERPNext-MCP/stargazers)
 
-An ERPNext / Frappe MCP server for AI agents, with native HTTP API access, sensitive-operation approval, and complete request and response storage.
+A single-binary Go MCP server for ERPNext / Frappe AI agents, combining native v1/v2 HTTP API access, non-admin bilingual metadata discovery, row-level child-table patching, and SQLite WAL immutable plans.
 
-[简体中文](README.zh-CN.md) ｜ [Quick start](#quick-start) ｜ [Client setup](docs/client-setup.md) ｜ [Usage guide](docs/usage.md)
+[简体中文](README.zh-CN.md) ｜ [Quick Start](#quick-start) ｜ [Tools & Profiles](#tools--profiles) ｜ [Client Setup](docs/client-setup.md) ｜ [Usage Guide](docs/usage.md)
 
 </div>
 
-## What it does
+> [!NOTE]
+> Version `1.0.0` is a pure-Go (`CGO_ENABLED=0`) rewrite built on the official MCP Go SDK and `modernc.org/sqlite`, eliminating Python virtual environment startup overhead and Windows `uv` executable lock errors. The archived Python 0.2 implementation remains available on tag [`v0.2.1-python`](https://github.com/Cec1c/ERPNext-MCP/tree/v0.2.1-python) and branch `legacy/python-0.2`.
 
-- **Use REST and RPC without maintaining an MCP whitelist.** Call API v1/v2, custom methods, document actions and file endpoints. ERPNext permissions and server-side whitelisted-method rules still apply.
-- **Review sensitive work with Safe Mode.** Prepare an immutable request or batch, obtain one approval for its exact scope, then execute the stored plan.
-- **Keep large payloads intact.** Verify input byte counts, SHA-256 hashes and array lengths; retrieve complete responses through chunked artifacts.
-- **Keep useful ERP tools close.** 31 tools cover documents, schemas, manufacturing preflight, stock, balances, reports and process tracing.
+## What It Does
 
-## Quick start
+- **Native Frappe REST v1/v2 and RPC without an MCP allowlist.** Call standard or custom DocTypes, child tables, Query Reports, file uploads/downloads, and custom `@frappe.whitelist()` methods directly. ERPNext's own permission model and server-side method whitelisting remain authoritative.
+- **Non-System-Manager metadata and bilingual resolution.** `erpnext_doctype_schema` loads merged DocType metadata (including `Custom Field` and `Property Setter`) through Frappe's native `frappe.desk.form.load.getdoctype`, returning effective user permissions, per-field `can_read` / `can_write`, and Chinese/English labels without requiring access to system `DocType` or `Custom Field` tables. `erpnext_resolve_doctype` fuzzy-matches Chinese or English terms against accessible DocTypes.
+- **Actionable 403 triage and unified error decoding.** Both read and write errors unwrap Frappe's nested `_server_messages` inline—even when the raw response exceeds the 32 KB inline budget. HTTP 403 errors are classified into `doctype_not_found_or_misspelled`, `field_not_permitted`, `child_table_requires_parent`, or `permission_denied` with concrete recovery hints.
+- **Safe row-level writes, field diffs, and SHA-256 verification.** `erpnext_doc_update` supports row-level `child_ops` (`append`, `update_by_name`, `delete_by_name`) so adding or editing one row never risks silently deleting untouched child rows. Local scripts or HTML templates can be loaded via `erpnext_input_from_file`, bound into fields with `field_artifacts`, and verified byte-for-byte via SHA-256 on post-write readback.
+- **Isolated SQLite WAL state with automatic TTL cleanup.** Each target credential identity uses its own `state-<hash8>.sqlite3` database with WAL mode, O(1) incremental byte tracking, and automatic TTL garbage collection (default 24h) for ephemeral read caches while preserving durable plans, execution receipts, and uploads.
 
-Requires **Python 3.12** and [uv](https://docs.astral.sh/uv/). Run these commands from a local checkout:
+## Quick Start
+
+Requires **Go 1.26+** when building from source (no C compiler needed; `CGO_ENABLED=0`).
 
 ```powershell
 git clone https://github.com/Cec1c/ERPNext-MCP.git
 cd ERPNext-MCP
-uv sync --frozen
-Copy-Item .env.example .env
+$env:CGO_ENABLED = "0"
+go build -trimpath -ldflags="-s -w" -o erpnext-mcp.exe ./cmd/erpnext-mcp
 ```
 
-On Linux/macOS, use `cp .env.example .env`. Edit the new file with your ERPNext URL and credentials:
+On Linux/macOS:
 
-```dotenv
-ERPNEXT_URL=https://your-erpnext.example.com
-ERPNEXT_API_KEY=your-api-key
-ERPNEXT_API_SECRET=your-api-secret
-safe_mode=0
+```bash
+git clone https://github.com/Cec1c/ERPNext-MCP.git
+cd ERPNext-MCP
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o erpnext-mcp ./cmd/erpnext-mcp
 ```
 
-Configure your MCP client using [mcp.json](mcp.json), replacing its absolute paths. Set a separate `ERPNEXT_ENV_FILE` for each site. Dependencies are installed above; startup intentionally skips synchronization:
+### 1. Generate `.env` and `mcp.json`
+
+Run the built-in setup wizard (interactive or flag-driven) to write a `0600` `.env` file, print a ready-to-paste `mcp.json` snippet, and optionally run a read-only connectivity check:
 
 ```powershell
-uv run --no-sync python -u -m erpnext_mcp
+.\erpnext-mcp.exe setup --url https://your-erpnext.example.com --api-key YOUR_KEY --api-secret YOUR_SECRET --env-label test --safe-mode 0 --test
 ```
 
-This starts a stdio server that waits for the MCP client. Once connected, `erpnext_config_status` should report version `0.2.0`, `safe_mode=0` (unless `safe_mode=1` is configured) and the intended target. OAuth bearer tokens are also supported through `ERPNEXT_ACCESS_TOKEN`.
+Or copy [`.env.example`](.env.example) to `.env` manually. OAuth bearer tokens are supported via `ERPNEXT_ACCESS_TOKEN` (takes precedence over API key/secret).
 
-For Codex configuration, multiple instances and Windows startup recovery, see [client setup](docs/client-setup.md).
+### 2. Run over stdio (default) or Streamable HTTP
+
+```powershell
+# Default stdio transport (for Claude Desktop, Codex, Cursor, Windsurf, etc.)
+.\erpnext-mcp.exe
+
+# Streamable HTTP transport (loopback default; supports per-request Authorization pass-through)
+.\erpnext-mcp.exe serve --transport http --listen 127.0.0.1:8080
+
+# Strictly read-only live health & Error Log +0 smoke test
+$env:ERPNEXT_ENV_FILE = "C:\path\to\.env.test"
+.\erpnext-mcp.exe smoke --expect-url https://your-erpnext.example.com
+```
+
+Configure your MCP client using [mcp.json](mcp.json) with absolute paths and an explicit `ERPNEXT_ENV_FILE` per site. Calling `erpnext_config_status` confirms version `1.0.0`, `safe_mode`, `tool_profile`, target URL, and isolated `state_db` without contacting ERPNext.
 
 ## Safe Mode
 
-Safe Mode is optional and disabled by default (`safe_mode=0`). Set `safe_mode=1` in `.env` when you want plan confirmation on sensitive operations.
+Safe Mode controls whether mutations execute directly or pause behind an immutable SHA-256 plan (`plan_id` + `request_sha256` + atomic `claim()`).
 
-| Operation | `safe_mode=1` | `safe_mode=0` (default) |
+| Operation | `safe_mode=0` (default) | `safe_mode=1` | `safe_mode=2` |
+| --- | --- | --- | --- |
+| Known read (`doc_list`, `doc_get`, `schema`, read RPCs) | Direct (bypasses `plans`) | Direct (bypasses `plans`) | Direct (bypasses `plans`) |
+| Ordinary draft create / update | Direct (with optimistic `modified` lock) | Preflight + direct | Prepare → confirm once → execute |
+| Delete, submit/cancel, sensitive DocType, child-table change, mutating batch, unknown RPC | Direct (still persists receipt) | Prepare → confirm once → execute | Prepare → confirm once → execute |
+| Input checks (`expected_lengths`, SHA-256), `field_diff`, readback | Enabled | Enabled | Enabled |
+
+> [!IMPORTANT]
+> `safe_mode=0` is the default for low-friction development and testing, and `erpnext_doc_update` still pins Frappe's `modified` timestamp for optimistic locking unless `force=true` is explicitly passed. For production instances, set `safe_mode=1` (or `2`) and `ERPNEXT_ENV_LABEL=prod` so every receipt carries a clear target watermark. `dry_run=true` is a structural/link preflight and field-diff preview—never a server-side ledger or hook simulation.
+
+When confirmation is required:
+
+1. Call the write tool (or pass `dry_run=true`) to receive `plan_id`, `request_sha256`, `target`, `env_label`, `field_diff`, and `child_table_changes`.
+2. Review the frozen scope with the user once for that plan or batch.
+3. Call `erpnext_plan_execute(plan_id, request_sha256, user_confirmation)` using the actual approval text.
+4. Plans cannot be downgraded after preparation, cannot cross credential identities, and an `unknown` transport outcome is never automatically retried.
+
+> [!TIP]
+> For non-System-Manager accounts, prefer `erpnext_resolve_doctype` and `erpnext_doctype_schema` over raw queries against `DocType` or `Custom Field`, and pass `parent="<ParentDocType>"` to `erpnext_doc_list` when reading child tables.
+
+## Tools & Profiles
+
+`ERPNEXT_TOOL_PROFILE` defaults to `core` (18 high-frequency tools) to keep multi-instance client context lean. Set `ERPNEXT_TOOL_PROFILE=full` (or `--profile full`) to expose all 22 tools.
+
+| Profile | Category | Tools |
 | --- | --- | --- |
-| Known read | Execute | Execute |
-| Ordinary document write | Automatic preflight, then execute | Execute directly |
-| Sensitive operation or unknown RPC | Prepare → one approval → execute plan | Execute directly |
-| Input integrity and complete output storage | Enabled | Enabled |
+| `core` (18) | Connection & Discovery | `erpnext_config_status`, `erpnext_health_check`, `erpnext_resolve_doctype`, `erpnext_doctype_schema` |
+| `core` (18) | Read & Reports | `erpnext_doc_list` (`parent`, `group_by`, `count_only`), `erpnext_doc_get` (`fields`, `child_tables`), `erpnext_report_run` (`max_rows`, `offset`, `columns_only`) |
+| `core` (18) | Mutations & Batch | `erpnext_doc_create`, `erpnext_doc_update` (`child_ops`, `field_artifacts`), `erpnext_doc_submit`, `erpnext_doc_cancel`, `erpnext_doc_delete`, `erpnext_doc_batch_update` |
+| `core` (18) | Generic API & Plans | `erpnext_call_method`, `erpnext_api_request`, `erpnext_plan_execute` |
+| `core` (18) | Complete Artifacts | `erpnext_result_read` (UTF-8 default, `/data[0:50]` slicing, `dest_path` export), `erpnext_input_from_file` |
+| `full` (+4) | Inspection & Low-Level Batch | `erpnext_plan_inspect`, `erpnext_plan_list`, `erpnext_batch_prepare`, `erpnext_input_upload` |
 
-Delete, submit/cancel, permission and ledger changes, child-table replacement, mutating batches and unknown side effects are sensitive. A new custom method uses the same confirmation flow without an MCP whitelist edit.
+The server also registers two MCP Resource Templates (`erpnext://{doctype}/{name}`, `erpnext://schema/{doctype}`) and three MCP Prompts (`inspect_document`, `safe_change_checklist`, `troubleshoot_permission_403`).
 
-1. Prepare with `dry_run=true` or `erpnext_batch_prepare`.
-2. Review the target, scope, preflight findings, `plan_id` and `request_sha256`.
-3. The agent asks the user once for that exact operation or batch; existing explicit approval of the same scope can be reused.
-4. Execute through `erpnext_plan_execute` with the plan ID, hash and actual approval text.
+## Key Configuration
 
-**Dry-run is preflight, not a server-side transaction simulation.** It does not prove that hooks, stock/accounting posting or external effects will succeed. Confirmation records the agent's attestation of user approval; it cannot independently authenticate a human reply. Batches execute in order and are **not atomic**.
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `ERPNEXT_ENV_FILE` | Explicit path to target `.env` file (errors if missing; never falls back) | cwd `.env` |
+| `ERPNEXT_URL` | ERPNext base URL (`http://` or `https://`, no userinfo/query) | Required |
+| `ERPNEXT_API_KEY` / `ERPNEXT_API_SECRET` | Frappe token authentication | Required unless Bearer set |
+| `ERPNEXT_ACCESS_TOKEN` | OAuth Bearer token (takes precedence over API key/secret) | Empty |
+| `ERPNEXT_SITE` | Optional `X-Frappe-Site-Name` header for multi-site deployments | Empty |
+| `ERPNEXT_ENV_LABEL` | Watermark label attached to receipts and plans (e.g. `prod`, `test`) | Empty |
+| `safe_mode` | `0` (direct), `1` (confirm sensitive/batches/unknown RPCs), `2` (confirm all writes) | `0` |
+| `ERPNEXT_TOOL_PROFILE` | `core` (18 tools) or `full` (22 tools) | `core` |
+| `ERPNEXT_STATE_DIR` | Directory for isolated `state-<hash8>.sqlite3` WAL databases | `.mcp-state` |
+| `ERPNEXT_INLINE_RESULT_BYTES` | Inline JSON threshold before storing in ephemeral artifact | `32768` |
+| `ERPNEXT_ARTIFACT_TTL_HOURS` | Automatic TTL garbage collection for ephemeral read caches | `24` |
+| `ERPNEXT_ALLOWED_LOCAL_ROOTS` | Controlled directory roots for `erpnext_input_from_file` and `dest_path` export | Env file directory / cwd |
 
-## Complete requests and results
-
-Large inputs use ordered uploads with independently supplied byte counts and SHA-256 hashes. Frozen plans prevent execution from reconstructing a truncated request. Large responses are stored in full and read through `erpnext_result_read`; paginated APIs still require pagination.
-
-Hashes cannot detect content omitted before the first upload. Preserve source counts and review the prepared scope. Timeouts and incomplete write responses can mean an **unknown outcome**: inspect the receipt and ERPNext before retrying.
-
-Local `.mcp-state/` contains requests, responses and approval records. Keep it private and persistent. The default deployment is stdio for one trusted operator per identity; HTTP hosting needs authentication and isolation in the hosting layer.
+See [`.env.example`](.env.example) for transport, timeout, connection pool, and cache limits.
 
 ## Documentation
 
 | Task | Guide |
 | --- | --- |
-| Configure clients or repair startup | [Client setup](docs/client-setup.md) |
-| Use tools, files, batches and result artifacts | [Usage and operations](docs/usage.md) |
-| Understand supported HTTP behavior and limits | [API coverage](docs/api-coverage.md) |
-| Upgrade from 0.1 | [Migration guide](docs/migration-0.2.md) |
-| Review tests and live verification boundaries | [Verification evidence](docs/refactor-verification.md) |
+| Configure Claude, Codex, multi-site instances, or Streamable HTTP | [Client setup](docs/client-setup.md) |
+| Use `child_ops`, `field_artifacts`, batching, slicing, and recovery | [Usage and operations](docs/usage.md) |
+| Review supported Frappe v1/v2 HTTP contracts and safety boundaries | [API coverage](docs/api-coverage.md) |
 
 ## Development
 
 ```powershell
-uv sync --frozen
-uv run --no-sync pytest -q
-uv run --no-sync ruff check src tests
-uv run --no-sync ruff format --check src tests
-uv build
-uv run --no-sync python scripts/check_release.py
+go test -race -count=1 ./...
+go vet ./...
+$env:CGO_ENABLED = "0"
+go build -trimpath -ldflags="-s -w" -o erpnext-mcp.exe ./cmd/erpnext-mcp
 ```
 
-CI runs on Windows and Ubuntu. Tests cover MCP stdio handshakes and API/safety contracts; the live read-only probe covered Frappe 16 / ERPNext 16. They do not establish production write behavior or compatibility with every server version.
-
-Built with [FastMCP](https://gofastmcp.com/) for [Frappe's HTTP API](https://docs.frappe.io/framework/user/en/api/rest).
+CI runs `go test -race ./...`, `go vet ./...`, and `CGO_ENABLED=0` cross-compilation (`windows/amd64`, `linux/amd64`, `darwin/arm64`) on Ubuntu and Windows. Built with the [Official MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk) and [`modernc.org/sqlite`](https://pkg.go.dev/modernc.org/sqlite) for the [Frappe HTTP API](https://docs.frappe.io/framework/user/en/api/rest).
