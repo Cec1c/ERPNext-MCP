@@ -234,19 +234,10 @@ func loadAccessibleCatalog(ctx context.Context, client *frappe.Client, cache *Ca
 			mergeItem(it)
 		}
 	} else {
-		// 1. Non-admin-safe search_link on DocType (respects user permissions).
+		// 1. Non-admin-safe search_link on DocType (respects user permissions and returns server-translated label + module!).
 		if links, err := client.SearchLink(ctx, "DocType", "", nil, 500); err == nil {
 			for _, row := range links {
-				dt := strVal(row["value"])
-				if dt == "" {
-					dt = strVal(row["name"])
-				}
-				desc := strVal(row["description"])
-				labelZH := ""
-				if desc != "" && desc != dt && containsCJK(desc) {
-					labelZH = desc
-				}
-				mergeItem(CatalogItem{DocType: dt, LabelZH: labelZH})
+				mergeItem(catalogItemFromSearchLink(row))
 			}
 		}
 
@@ -258,7 +249,7 @@ func loadAccessibleCatalog(ctx context.Context, client *frappe.Client, cache *Ca
 		// 3. Optional non-fatal DocType list (enriches module/istable when permitted; ignored on 403).
 		if rows, err := client.ListDocs(ctx, frappe.ListOptions{
 			DocType: "DocType",
-			Fields:  []string{"name", "module", "istable"},
+			Fields:  []any{"name", "module", "istable"},
 			Limit:   1000,
 			Offset:  0,
 		}); err == nil {
@@ -300,17 +291,25 @@ func loadAccessibleCatalog(ctx context.Context, client *frappe.Client, cache *Ca
 		}
 	}
 
-	// Also run a targeted live search_link with the exact query (catches custom DocTypes beyond first 500!).
+	// Targeted live search_link with the exact query (returns Frappe server-side translated matches for ANY custom or standard DocType!).
 	if q := strings.TrimSpace(query); q != "" {
 		if links, err := client.SearchLink(ctx, "DocType", q, nil, 50); err == nil {
 			for _, row := range links {
-				dt := strVal(row["value"])
-				desc := strVal(row["description"])
-				labelZH := ""
-				if desc != "" && desc != dt && containsCJK(desc) {
-					labelZH = desc
+				it := catalogItemFromSearchLink(row)
+				if it.DocType != "" {
+					// Always prefer live search_link translated label over empty or generic fallback.
+					if prev, ok := byName[it.DocType]; ok {
+						if it.LabelZH != "" {
+							prev.LabelZH = it.LabelZH
+						}
+						if it.Module != "" && prev.Module == "" {
+							prev.Module = it.Module
+						}
+						byName[it.DocType] = prev
+					} else {
+						mergeItem(it)
+					}
 				}
-				mergeItem(CatalogItem{DocType: dt, LabelZH: labelZH})
 			}
 		}
 	}
@@ -322,12 +321,32 @@ func loadAccessibleCatalog(ctx context.Context, client *frappe.Client, cache *Ca
 	return out
 }
 
+func catalogItemFromSearchLink(row map[string]any) CatalogItem {
+	dt := strVal(row["value"])
+	if dt == "" {
+		dt = strVal(row["name"])
+	}
+	label := strings.TrimSpace(strVal(row["label"]))
+	desc := strings.TrimSpace(strVal(row["description"]))
+	labelZH := ""
+	if label != "" && label != dt {
+		labelZH = label
+	} else if desc != "" && desc != dt && containsCJK(desc) {
+		labelZH = desc
+	}
+	mod := ""
+	if desc != "" && desc != labelZH {
+		mod = desc
+	}
+	return CatalogItem{DocType: dt, Module: mod, LabelZH: labelZH}
+}
+
 func loadZHTranslationsBestEffort(ctx context.Context, client *frappe.Client) map[string]string {
 	zhMap := make(map[string]string)
 	// Query Translation DocType for zh custom/site translations (silently ignored on 403 for non-admins).
 	if rows, err := client.ListDocs(ctx, frappe.ListOptions{
 		DocType: "Translation",
-		Fields:  []string{"source_text", "translated_text"},
+		Fields:  []any{"source_text", "translated_text"},
 		Filters: map[string]any{"language": "zh"},
 		Limit:   1000,
 		Offset:  0,

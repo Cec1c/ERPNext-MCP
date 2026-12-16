@@ -99,17 +99,17 @@ type docTypeSchemaInput struct {
 }
 
 type docListInput struct {
-	DocType      string   `json:"doctype" jsonschema:"ERPNext/Frappe DocType name"`
-	Parent       string   `json:"parent,omitempty" jsonschema:"Parent DocType when querying a child table (routes through frappe.client.get_list)"`
-	GroupBy      string   `json:"group_by,omitempty" jsonschema:"Optional SQL group_by clause (routes through frappe.client.get_list)"`
-	CountOnly    bool     `json:"count_only,omitempty" jsonschema:"When true, execute only a single get_count call and return total_count"`
-	Fields       []string `json:"fields,omitempty" jsonschema:"Field list to return (supports SQL aggregates when group_by is used)"`
-	Filters      any      `json:"filters,omitempty" jsonschema:"Frappe filters as JSON object or list of filter tuples"`
-	OrFilters    []any    `json:"or_filters,omitempty" jsonschema:"Optional Frappe or_filters list"`
-	OrderBy      string   `json:"order_by,omitempty" jsonschema:"Sort order (defaults to 'name asc' when group_by is omitted)"`
-	Limit        int      `json:"limit,omitempty" jsonschema:"Page size (default 20; no hidden clamp)"`
-	Offset       int      `json:"offset,omitempty" jsonschema:"Pagination start offset (default 0)"`
-	IncludeTotal bool     `json:"include_total,omitempty" jsonschema:"Also query total_count via get_count"`
+	DocType      string `json:"doctype" jsonschema:"ERPNext/Frappe DocType name"`
+	Parent       string `json:"parent,omitempty" jsonschema:"Parent DocType when querying a child table (routes through frappe.client.get_list)"`
+	GroupBy      string `json:"group_by,omitempty" jsonschema:"Optional SQL group_by clause (routes through frappe.client.get_list)"`
+	CountOnly    bool   `json:"count_only,omitempty" jsonschema:"When true, execute only a single get_count call and return total_count"`
+	Fields       []any  `json:"fields,omitempty" jsonschema:"Field list to return (strings, or Frappe 16 aggregate dicts like {'COUNT':'name','as':'total'} when using group_by)"`
+	Filters      any    `json:"filters,omitempty" jsonschema:"Frappe filters as JSON object or list of filter tuples"`
+	OrFilters    []any  `json:"or_filters,omitempty" jsonschema:"Optional Frappe or_filters list"`
+	OrderBy      string `json:"order_by,omitempty" jsonschema:"Sort order (defaults to 'name asc' when group_by is omitted)"`
+	Limit        int    `json:"limit,omitempty" jsonschema:"Page size (default 20; no hidden clamp)"`
+	Offset       int    `json:"offset,omitempty" jsonschema:"Pagination start offset (default 0)"`
+	IncludeTotal bool   `json:"include_total,omitempty" jsonschema:"Also query total_count via get_count"`
 }
 
 type docGetInput struct {

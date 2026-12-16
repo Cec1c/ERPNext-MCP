@@ -159,6 +159,7 @@ func (s Settings) PublicStatus() map[string]any {
 		roots = []string{}
 	}
 	return map[string]any{
+		"target":                s.ERPNextURL,
 		"url":                   s.ERPNextURL,
 		"erpnext_url":           s.ERPNextURL,
 		"site":                  siteVal,

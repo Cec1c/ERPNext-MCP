@@ -528,7 +528,7 @@ func (c *Client) DocExists(ctx context.Context, doctype, name string) (bool, err
 type ListOptions struct {
 	DocType   string
 	Parent    string
-	Fields    []string
+	Fields    []any
 	Filters   any
 	OrFilters any
 	GroupBy   string
@@ -602,15 +602,31 @@ func (c *Client) ListDocs(ctx context.Context, opts ListOptions) ([]map[string]a
 // GetCount fetches exact record count via frappe.client.get_count (supports parent & filters).
 func (c *Client) GetCount(ctx context.Context, doctype string, filters any, parent string) (int, error) {
 	if parent != "" {
+		// Frappe 16 requires dict aggregate syntax ({"COUNT": "name", "as": "total"}).
+		// Fall back to legacy string SQL syntax only if an older server rejects dict syntax.
 		args := map[string]any{
 			"doctype": doctype,
 			"parent":  parent,
-			"fields":  []string{"count(name) as total"},
+			"fields":  []any{map[string]any{"COUNT": "name", "as": "total"}},
 		}
 		if filters != nil {
 			args["filters"] = filters
 		}
 		payload, err := c.CallMethod(ctx, "frappe.client.get_list", args)
+		if err != nil {
+			legacyArgs := map[string]any{
+				"doctype": doctype,
+				"parent":  parent,
+				"fields":  []any{"count(name) as total"},
+			}
+			if filters != nil {
+				legacyArgs["filters"] = filters
+			}
+			if legacyPayload, err2 := c.CallMethod(ctx, "frappe.client.get_list", legacyArgs); err2 == nil {
+				payload = legacyPayload
+				err = nil
+			}
+		}
 		if err != nil {
 			return 0, err
 		}
@@ -683,7 +699,7 @@ func (c *Client) GetDocTypeResource(ctx context.Context, doctype string) (map[st
 // GetCustomFields fetches Custom Field records (legacy fallback when getdoctype is unavailable).
 func (c *Client) GetCustomFields(ctx context.Context, doctype string) ([]map[string]any, error) {
 	var all []map[string]any
-	fields := []string{
+	fields := []any{
 		"fieldname", "label", "fieldtype", "options", "reqd", "read_only", "hidden",
 		"in_list_view", "in_standard_filter", "default", "depends_on",
 		"mandatory_depends_on", "precision", "length", "description", "permlevel", "idx",
@@ -711,7 +727,7 @@ func (c *Client) GetCustomFields(ctx context.Context, doctype string) ([]map[str
 func (c *Client) GetPropertySetters(ctx context.Context, doctype string) ([]map[string]any, error) {
 	return c.ListDocs(ctx, ListOptions{
 		DocType: "Property Setter",
-		Fields:  []string{"field_name", "property", "value", "property_type"},
+		Fields:  []any{"field_name", "property", "value", "property_type"},
 		Filters: map[string]any{"doc_type": doctype},
 		Limit:   500,
 		Offset:  0,
@@ -752,7 +768,7 @@ func (c *Client) GetErrorLogBaseline(ctx context.Context) map[string]any {
 	}
 	latestRows, err := c.ListDocs(ctx, ListOptions{
 		DocType: "Error Log",
-		Fields:  []string{"name", "creation", "method"},
+		Fields:  []any{"name", "creation", "method"},
 		OrderBy: "creation desc",
 		Limit:   1,
 		Offset:  0,

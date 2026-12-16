@@ -553,13 +553,109 @@ func collectTranslations(dst map[string]string, raw any) {
 }
 
 func lookupTranslation(label string, translations map[string]string) string {
-	if label == "" || len(translations) == 0 {
+	if label == "" {
 		return ""
 	}
-	if zh, ok := translations[label]; ok && zh != "" {
+	if len(translations) > 0 {
+		if zh, ok := translations[label]; ok && zh != "" {
+			return zh
+		}
+	}
+	if zh, ok := standardERPNextFieldLabelsZH[label]; ok {
 		return zh
 	}
 	return ""
+}
+
+// Generic standard ERPNext / Frappe English -> Chinese field label glossary fallback
+// used when Frappe 16's getdoctype response omits __messages on API token calls.
+var standardERPNextFieldLabelsZH = map[string]string{
+	"Customer":                  "客户",
+	"Customer Name":             "客户名称",
+	"Customer Group":            "客户组",
+	"Customer Address":          "客户地址",
+	"Customer's Purchase Order": "客户采购订单号",
+	"Customer's Purchase Order Date": "客户采购订单日期",
+	"Supplier":                  "供应商",
+	"Supplier Name":             "供应商名称",
+	"Supplier Group":            "供应商组",
+	"Company":                   "公司",
+	"Series":                    "编号规则",
+	"Status":                    "状态",
+	"Order Type":                "订单类型",
+	"Date":                      "日期",
+	"Transaction Date":          "单据日期",
+	"Posting Date":              "过账日期",
+	"Posting Time":              "过账时间",
+	"Delivery Date":             "交货日期",
+	"Required By":               "需求日期",
+	"Schedule Date":             "计划日期",
+	"Currency":                  "币种",
+	"Exchange Rate":             "汇率",
+	"Price List":                "价格表",
+	"Selling Price List":        "销售价格表",
+	"Buying Price List":         "采购价格表",
+	"Item":                      "物料",
+	"Item Code":                 "物料编码",
+	"Item Name":                 "物料名称",
+	"Item Group":                "物料组",
+	"Description":               "描述",
+	"Quantity":                  "数量",
+	"Qty":                       "数量",
+	"UOM":                       "计量单位",
+	"Stock UOM":                 "库存计量单位",
+	"Rate":                      "单价",
+	"Amount":                    "金额",
+	"Total":                     "合计",
+	"Total Qty":                 "总数量",
+	"Net Total":                 "净合计",
+	"Grand Total":               "总计",
+	"Rounded Total":             "舍入总计",
+	"Warehouse":                 "仓库",
+	"Set Source Warehouse":      "默认来源仓库",
+	"Set Target Warehouse":      "默认目标仓库",
+	"Source Warehouse":          "来源仓库",
+	"Target Warehouse":          "目标仓库",
+	"Items":                     "物料明细",
+	"Taxes and Charges":         "税费明细",
+	"Sales Taxes and Charges":   "销售税费",
+	"Purchase Taxes and Charges": "采购税费",
+	"Terms and Conditions":      "条款和条件",
+	"Remarks":                   "备注",
+	"Notes":                     "备注",
+	"Project":                   "项目",
+	"Cost Center":               "成本中心",
+	"Account":                   "会计科目",
+	"Territory":                 "区域",
+	"Contact Person":            "联系人",
+	"Address":                   "地址",
+	"Shipping Address":          "收货地址",
+	"Billing Address":           "开票地址",
+	"Work Order":                "工单",
+	"Production Item":           "生产物料",
+	"BOM No":                    "物料清单编号",
+	"Operations":                "工序",
+	"Operation":                 "工序",
+	"Workstation":               "工作站",
+	"Batch No":                  "批次号",
+	"Serial No":                 "序列号",
+	"Quality Inspection":        "质量检验",
+	"Quality Inspection Template": "质检模板",
+	"Inspection Type":           "检验类型",
+	"Reference Type":            "参考单据类型",
+	"Reference Name":            "参考单据号",
+	"Workflow State":            "工作流状态",
+	"Amended From":              "修订自",
+	"Employee":                  "员工",
+	"Department":                "部门",
+	"Sales Partner":             "销售伙伴",
+	"Sales Team":                "销售团队",
+	"Payment Terms Template":    "付款条款模板",
+	"Advance Paid":              "预付金额",
+	"Per Delivered":             "交货百分比",
+	"Per Billed":                "开票百分比",
+	"Delivery Status":           "交货状态",
+	"Billing Status":            "开票状态",
 }
 
 func strVal(v any) string {
