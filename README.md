@@ -5,7 +5,7 @@
 [![Python 3.12](https://img.shields.io/static/v1?label=Python&message=3.12&color=3776AB&style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![FastMCP](https://img.shields.io/static/v1?label=Framework&message=FastMCP&color=2563EB&style=flat-square)](https://gofastmcp.com/)
 [![Frappe API v1 and v2](https://img.shields.io/static/v1?label=Frappe%20API&message=v1%20%2F%20v2&color=0089FF&style=flat-square)](docs/api-coverage.md)
-[![Safe Mode enabled by default](https://img.shields.io/static/v1?label=Safe%20Mode&message=default%20on&color=16A34A&style=flat-square)](#safe-mode)
+[![Safe Mode configurable](https://img.shields.io/static/v1?label=Safe%20Mode&message=default%20off%20%280%2F1%29&color=64748B&style=flat-square)](#safe-mode)
 
 An ERPNext / Frappe MCP server for AI agents, with native HTTP API access, sensitive-operation approval, and complete request and response storage.
 
@@ -37,7 +37,7 @@ On Linux/macOS, use `cp .env.example .env`. Edit the new file with your ERPNext 
 ERPNEXT_URL=https://your-erpnext.example.com
 ERPNEXT_API_KEY=your-api-key
 ERPNEXT_API_SECRET=your-api-secret
-safe_mode=1
+safe_mode=0
 ```
 
 Configure your MCP client using [mcp.json](mcp.json), replacing its absolute paths. Set a separate `ERPNEXT_ENV_FILE` for each site. Dependencies are installed above; startup intentionally skips synchronization:
@@ -46,15 +46,15 @@ Configure your MCP client using [mcp.json](mcp.json), replacing its absolute pat
 uv run --no-sync python -u -m erpnext_mcp
 ```
 
-This starts a stdio server that waits for the MCP client. Once connected, `erpnext_config_status` should report version `0.2.0`, `safe_mode=1` and the intended target. OAuth bearer tokens are also supported through `ERPNEXT_ACCESS_TOKEN`.
+This starts a stdio server that waits for the MCP client. Once connected, `erpnext_config_status` should report version `0.2.0`, `safe_mode=0` (unless `safe_mode=1` is configured) and the intended target. OAuth bearer tokens are also supported through `ERPNEXT_ACCESS_TOKEN`.
 
 For Codex configuration, multiple instances and Windows startup recovery, see [client setup](docs/client-setup.md).
 
 ## Safe Mode
 
-Safe Mode is the default operating model, configured in `.env` with `safe_mode=1`.
+Safe Mode is optional and disabled by default (`safe_mode=0`). Set `safe_mode=1` in `.env` when you want plan confirmation on sensitive operations.
 
-| Operation | `safe_mode=1` | `safe_mode=0` |
+| Operation | `safe_mode=1` | `safe_mode=0` (default) |
 | --- | --- | --- |
 | Known read | Execute | Execute |
 | Ordinary document write | Automatic preflight, then execute | Execute directly |

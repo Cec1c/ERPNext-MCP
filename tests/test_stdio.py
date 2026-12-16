@@ -53,12 +53,12 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
     async def test_two_profiles_start_concurrently_from_shared_environment(self):
         with tempfile.TemporaryDirectory() as directory:
 
-            async def probe(profile):
+            async def probe(profile, expected_safe_mode, extra_env=""):
                 env = Path(directory) / f".env.{profile}"
                 env.write_text(
                     f"ERPNEXT_URL=https://{profile}.invalid\n"
                     "ERPNEXT_API_KEY=fixture-key\nERPNEXT_API_SECRET=fixture-secret\n"
-                    "safe_mode=1\nERPNEXT_STATE_DIR=.state\n",
+                    f"{extra_env}ERPNEXT_STATE_DIR=.state\n",
                     encoding="utf-8",
                 )
                 config = {
@@ -74,6 +74,10 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(31, len(await client.list_tools()))
                     status = (await client.call_tool("erpnext_config_status", {})).data
                     self.assertEqual(f"https://{profile}.invalid", status["url"])
+                    self.assertEqual(expected_safe_mode, status["safe_mode"])
                     self.assertEqual("0.2.0", status["version"])
 
-            await asyncio.gather(probe("erpnext_test"), probe("erpnext_prod"))
+            await asyncio.gather(
+                probe("erpnext_test", 0),
+                probe("erpnext_prod", 1, "safe_mode=1\n"),
+            )

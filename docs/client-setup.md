@@ -43,7 +43,7 @@ the test site is local. A missing explicitly selected env file fails instead of 
 to a different site. Env-file values take precedence over stale process environment variables.
 
 Start a new client session or reconnect both MCP entries. Call `erpnext_config_status` and
-verify version `0.2.0`, `safe_mode=1` and each expected URL before business use. Initialization,
+verify version `0.2.0`, the expected `safe_mode` (`0` by default, or `1` when configured) and each expected URL before business use. Initialization,
 tool listing and config status do not require an ERPNext network call.
 
 ## Windows error 32 before initialization

@@ -14,7 +14,7 @@ Python 3.12 and [uv](https://docs.astral.sh/uv/) are required.
 ```powershell
 uv sync --frozen
 Copy-Item .env.example .env
-# Edit ERPNEXT_URL and credentials in .env; safe_mode=1 is the default.
+# Edit ERPNEXT_URL and credentials in .env; safe_mode=0 is the default (set safe_mode=1 to enable Safe Mode).
 uv run --no-sync python -u -m erpnext_mcp
 ```
 
@@ -34,10 +34,10 @@ in plan identity. Individual calls cannot override that header or the configured
 ## Safe Mode
 
 ```dotenv
-safe_mode=1
+safe_mode=0
 ```
 
-| Operation | `safe_mode=1` (default) | `safe_mode=0` |
+| Operation | `safe_mode=1` | `safe_mode=0` (default) |
 | --- | --- | --- |
 | Known read | Execute | Execute |
 | Ordinary document write | Automatic preflight, then execute | Execute directly |

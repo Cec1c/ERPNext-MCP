@@ -5,7 +5,7 @@
 [![Python 3.12](https://img.shields.io/static/v1?label=Python&message=3.12&color=3776AB&style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![框架 FastMCP](https://img.shields.io/static/v1?label=%E6%A1%86%E6%9E%B6&message=FastMCP&color=2563EB&style=flat-square)](https://gofastmcp.com/)
 [![Frappe API v1 和 v2](https://img.shields.io/static/v1?label=Frappe%20API&message=v1%20%2F%20v2&color=0089FF&style=flat-square)](docs/api-coverage.md)
-[![Safe Mode 默认开启](https://img.shields.io/static/v1?label=Safe%20Mode&message=%E9%BB%98%E8%AE%A4%E5%BC%80%E5%90%AF&color=16A34A&style=flat-square)](#safe-mode)
+[![Safe Mode 默认关闭（可按需开启）](https://img.shields.io/static/v1?label=Safe%20Mode&message=%E9%BB%98%E8%AE%A4%E5%85%B3%E9%97%AD%20%280%2F1%29&color=64748B&style=flat-square)](#safe-mode)
 
 面向 AI agent 的 ERPNext / Frappe MCP 服务，提供原生 HTTP API 调用、敏感操作确认，以及完整的请求与结果留存。
 
@@ -37,7 +37,7 @@ Linux/macOS 使用 `cp .env.example .env`。在新文件中填写 ERPNext 地址
 ERPNEXT_URL=https://your-erpnext.example.com
 ERPNEXT_API_KEY=your-api-key
 ERPNEXT_API_SECRET=your-api-secret
-safe_mode=1
+safe_mode=0
 ```
 
 参照 [mcp.json](mcp.json) 配置 MCP 客户端，替换其中的绝对路径；多站点实例各自指定 `ERPNEXT_ENV_FILE`。依赖在上一步安装，日常启动跳过同步：
@@ -46,15 +46,15 @@ safe_mode=1
 uv run --no-sync python -u -m erpnext_mcp
 ```
 
-该命令启动 stdio 服务，等待 MCP 客户端连接。连接后调用 `erpnext_config_status`，应返回版本 `0.2.0`、`safe_mode=1` 和预期站点。也支持通过 `ERPNEXT_ACCESS_TOKEN` 使用 OAuth bearer token。
+该命令启动 stdio 服务，等待 MCP 客户端连接。连接后调用 `erpnext_config_status`，应返回版本 `0.2.0`、`safe_mode=0`（如显式启用则为 `1`）和预期站点。也支持通过 `ERPNEXT_ACCESS_TOKEN` 使用 OAuth bearer token。
 
 Codex 配置、多实例与 Windows 启动故障处理见[客户端配置](docs/client-setup.md)。
 
 ## Safe Mode
 
-Safe Mode 是项目默认的工作方式，在 `.env` 中配置 `safe_mode=1`。
+Safe Mode 默认关闭（`safe_mode=0`）。如需对敏感操作要求确认，可在 `.env` 中配置 `safe_mode=1`。
 
-| 操作 | `safe_mode=1` | `safe_mode=0` |
+| 操作 | `safe_mode=1` | `safe_mode=0`（默认） |
 | --- | --- | --- |
 | 已知只读操作 | 直接执行 | 直接执行 |
 | 普通单据写入 | 自动预检后执行 | 直接执行 |

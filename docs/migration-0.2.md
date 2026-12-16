@@ -3,8 +3,8 @@
 0.2 replaces curated admission lists with Safe Mode and introduces a new write-response
 contract. It is an intentional pre-1.0 breaking release.
 
-1. Preserve existing env files and credentials. Set `safe_mode=1` explicitly, or rely on its
-   default. Only `0` and `1` are accepted; per-call arguments cannot disable it.
+1. Preserve existing env files and credentials. Set `safe_mode=1` explicitly to require
+   confirmation gates, or omit it / set `safe_mode=0` for direct execution (default). Only `0` and `1` are accepted; per-call arguments cannot disable it when `safe_mode=1`.
 2. Remove retired `ERPNEXT_ALLOWED_*`, `ERPNEXT_READ_ALLOWED_*`,
    `ERPNEXT_DELETE_ALLOWED_*` and `ERPNEXT_ALLOWLIST_FILE` settings when convenient. They have
    no effect in 0.2. Config status lists ignored keys. TOML whitelist files are never loaded.

@@ -18,7 +18,7 @@ class Settings:
     api_key: str = field(default="", repr=False)
     api_secret: str = field(default="", repr=False)
     access_token: str = field(default="", repr=False)
-    safe_mode: bool = True
+    safe_mode: bool = False
     env_file: str | None = None
     env_file_mtime_ns: int | None = None
     state_dir: str = ".mcp-state"
@@ -60,7 +60,7 @@ class Settings:
         key, secret = values.get("ERPNEXT_API_KEY", ""), values.get("ERPNEXT_API_SECRET", "")
         if not token and not (key and secret):
             raise ValueError("Configure API key/secret or ERPNEXT_ACCESS_TOKEN")
-        safe = values.get("safe_mode", values.get("SAFE_MODE", "1")).strip()
+        safe = values.get("safe_mode", values.get("SAFE_MODE", "0")).strip()
         if safe not in {"0", "1"}:
             raise ValueError("safe_mode must be 0 or 1")
         base = env_file.parent if env_file else Path.cwd()

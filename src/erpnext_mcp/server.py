@@ -20,7 +20,7 @@ from .state import StateStore
 mcp = FastMCP(
     "ERPNext MCP",
     instructions=(
-        "ERPNext API bridge with safe_mode enabled by default. No MCP DocType/method allowlist. "
+        "ERPNext API bridge with safe_mode disabled by default (set safe_mode=1 to enable). No MCP DocType/method allowlist. "
         "When a tool returns confirmation_required, inspect the frozen plan, explain its target, "
         "scope and preflight findings, and ask the user once for that plan/batch. Only then call "
         "erpnext_plan_execute with the returned hash and actual user approval text. Existing "

@@ -38,14 +38,17 @@ class ConfigTests(unittest.TestCase):
         settings = self.load(
             {"ERPNEXT_ALLOWLIST_FILE": "missing.toml", "ERPNEXT_ALLOWED_DOCTYPES": "Item"}
         )
-        self.assertTrue(settings.safe_mode)
+        self.assertFalse(settings.safe_mode)
+        self.assertEqual(0, settings.public_status()["safe_mode"])
         self.assertFalse(settings.public_status()["mcp_allowlist_enabled"])
         self.assertIn("ERPNEXT_ALLOWLIST_FILE", settings.ignored_legacy_keys)
         self.assertNotIn("secret", repr(settings))
 
-    def test_explicit_disable_and_invalid_values(self):
+    def test_explicit_safe_mode_and_invalid_values(self):
         self.assertFalse(self.load({"safe_mode": "0"}).safe_mode)
         self.assertFalse(self.load({"SAFE_MODE": "0"}).safe_mode)
+        self.assertTrue(self.load({"safe_mode": "1"}).safe_mode)
+        self.assertTrue(self.load({"SAFE_MODE": "1"}).safe_mode)
         for value in ("true", "", "2", "False"):
             with self.assertRaises(ValueError):
                 self.load({"safe_mode": value})
@@ -124,6 +127,7 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
             erpnext_url="https://erpnext.example",
             api_key="key",
             api_secret="secret",
+            safe_mode=True,
             state_dir=self.temp.name,
             inline_result_bytes=1500,
         )
@@ -642,3 +646,30 @@ class TransportAndProtocolTests(unittest.IsolatedAsyncioTestCase):
                 )
                 self.assertTrue(result.data["confirmation_required"])
                 self.assertFalse(any(r.method == "POST" for r in self.sent))
+
+    async def test_default_settings_execute_sensitive_mcp_tools_directly_without_confirmation(self):
+        from fastmcp import Client
+        from erpnext_mcp import server
+        from erpnext_mcp.runtime import invocation
+
+        default_settings = Settings(
+            erpnext_url="https://erpnext.example",
+            api_key="key",
+            api_secret="secret",
+            state_dir=self.temp.name,
+            inline_result_bytes=1500,
+        )
+        self.assertFalse(default_settings.safe_mode)
+
+        def context():
+            return invocation(default_settings, self.client)
+
+        with patch("erpnext_mcp.server.invocation", context):
+            async with Client(server.mcp) as client:
+                status = (await client.call_tool("erpnext_config_status", {})).data
+                self.assertEqual(0, status["safe_mode"])
+                result = await client.call_tool(
+                    "erpnext_doc_delete", {"doctype": "Task", "name": "T1", "dry_run": False}
+                )
+                self.assertEqual("completed", result.data["status"])
+                self.assertTrue(self.deleted)
